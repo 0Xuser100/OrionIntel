@@ -1,5 +1,5 @@
 # OrionIntel
-![OrionIntel logo](project-logo.png)
+![OrionIntel — Enterprise RAG Platform](assets/banner.webp)
 AI-powered RAG platform for analyzing company files, finance reports, and books.
 
 ## Setup
