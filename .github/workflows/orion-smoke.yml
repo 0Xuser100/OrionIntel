@@ -9,7 +9,13 @@ permissions:
 jobs:
   compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [QDRANT, PGVECTOR]
+    env:
+      VECTOR_BACKEND: ${{ matrix.backend }}
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Run offline retrieval baseline
@@ -23,6 +29,20 @@ jobs:
       - name: Launch disposable stack
         working-directory: docker
         run: docker compose up --build -d fastapi prometheus celery_worker
+      - name: Start CPU embedding and generation models
+        working-directory: docker
+        run: |
+          network=$(docker inspect orionintel_fastapi --format '{{range $k, $_ := .NetworkSettings.Networks}}{{$k}}{{end}}')
+          docker run -d --name orion-models --network "$network" ollama/ollama:0.12.6
+          until docker exec orion-models ollama list; do sleep 2; done
+          docker exec orion-models ollama pull paraphrase-multilingual:latest
+          docker exec orion-models ollama pull qwen2.5:0.5b
+          sed -i -e "s/^VECTOR_DB_BACKEND=.*/VECTOR_DB_BACKEND=$VECTOR_BACKEND/" \
+            -e 's|^OPENAI_API_URL=.*|OPENAI_API_URL=http://orion-models:11434/v1|' \
+            -e 's/^EMBEDDING_MODEL_ID=.*/EMBEDDING_MODEL_ID=paraphrase-multilingual:latest/' \
+            -e 's/^EMBEDDING_MODEL_SIZE=.*/EMBEDDING_MODEL_SIZE=768/' \
+            -e 's/^GENERATION_MODEL_ID=.*/GENERATION_MODEL_ID=qwen2.5:0.5b/' env/.env.app
+          docker compose up -d fastapi celery_worker
       - name: Verify access policy
         working-directory: docker
         run: docker compose exec -T fastapi python - < ../evals/check_access.py
@@ -38,7 +58,22 @@ jobs:
       - name: Exercise ingestion on the worker
         working-directory: docker
         run: docker compose exec -T fastapi python - < ../evals/check_ingestion.py
+      - name: Test retrieval and grounded answer
+        working-directory: docker
+        run: |
+          docker cp ../evals orionintel_fastapi:/tmp/evals
+          docker compose exec -T fastapi python - < ../evals/check_semantic.py
+      - name: Export evaluation report
+        if: always()
+        run: docker cp orionintel_fastapi:/tmp/semantic-report.json semantic-report.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrieval-${{ matrix.backend }}
+          path: semantic-report.json
       - name: Stop stack
         if: always()
         working-directory: docker
-        run: docker compose down -v
+        run: |
+          docker rm -f orion-models || true
+          docker compose down -v
