@@ -22,10 +22,10 @@ scope = {"name":"orion.read", "protocol":"openid-connect", "attributes":{"includ
 with open(sys.argv[1], "w") as out:
     json.dump({"realm":"ci", "enabled":True, "clients":[client], "clientScopes":[scope]}, out)
 PY
-docker create --name orion-idp --network "$network" quay.io/keycloak/keycloak:26.2.5 start-dev --import-realm \
+docker create --name orion-idp --network "$network" \
+  -v "$tmp/realm.json:/opt/keycloak/data/import/ci-realm.json:ro" quay.io/keycloak/keycloak:26.2.5 start-dev --import-realm \
   --https-certificate-file=/tmp/cert.pem --https-certificate-key-file=/tmp/key.pem >/dev/null
 # The container runs as uid 1000. Keep the ephemeral TLS key owner-readable only.
-docker cp "$tmp/realm.json" orion-idp:/opt/keycloak/data/import/ci-realm.json
 docker cp "$tmp/cert.pem" orion-idp:/tmp/cert.pem
 tar --owner=1000 --group=0 -cf - -C "$tmp" key.pem | docker cp -a - orion-idp:/tmp/
 docker start orion-idp >/dev/null
