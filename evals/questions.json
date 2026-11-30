@@ -1,0 +1,62 @@
+[
+  {
+    "query": "Where can a client poll ingestion status?",
+    "source": "topic-1",
+    "language": "en"
+  },
+  {
+    "query": "Which broker queues ingestion jobs?",
+    "source": "topic-2",
+    "language": "en"
+  },
+  {
+    "query": "How are duplicate executions suppressed?",
+    "source": "topic-3",
+    "language": "en"
+  },
+  {
+    "query": "Which scheduler handles expired records?",
+    "source": "topic-4",
+    "language": "en"
+  },
+  {
+    "query": "Where can I monitor worker activity?",
+    "source": "topic-5",
+    "language": "en"
+  },
+  {
+    "query": "How do I configure the vector database address?",
+    "source": "topic-6",
+    "language": "en"
+  },
+  {
+    "query": "إزاي أتابع حالة معالجة الملف بعد ما أرفعه؟",
+    "source": "topic-1",
+    "language": "ar"
+  },
+  {
+    "query": "مين بيوصل رسائل الشغل للعمال؟",
+    "source": "topic-2",
+    "language": "ar"
+  },
+  {
+    "query": "إيه اللي بيمنع تنفيذ نفس المهمة مرتين؟",
+    "source": "topic-3",
+    "language": "ar"
+  },
+  {
+    "query": "مين بيشغّل التنظيف الدوري للسجلات القديمة؟",
+    "source": "topic-4",
+    "language": "ar"
+  },
+  {
+    "query": "فين أشوف نشاط العمال وتقدم المهام؟",
+    "source": "topic-5",
+    "language": "ar"
+  },
+  {
+    "query": "إزاي أحدد عنوان قاعدة بيانات المتجهات؟",
+    "source": "topic-6",
+    "language": "ar"
+  }
+]
