@@ -38,7 +38,7 @@ COPY src/ /app
 
 # deploy-specific Alembic config (points at the pgvector SERVICE, not localhost).
 # alembic env.py reads the DB URL from this .ini, so it must exist in the image.
-COPY docker/orionintel/alembic.ini /app/models/db_schemes/minirag/alembic.ini
+COPY docker/orionintel/migrate.py /app/models/db_schemes/minirag/migrate.py
 
 # entrypoint runs migrations, then hands off to the CMD (uvicorn)
 COPY docker/orionintel/entrypoint.sh /entrypoint.sh
