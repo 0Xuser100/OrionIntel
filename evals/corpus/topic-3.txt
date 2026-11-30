@@ -1,0 +1,1 @@
+PostgreSQL records task execution in an idempotency ledger to suppress duplicate work.
