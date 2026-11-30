@@ -1,0 +1,37 @@
+name: Orion Docker smoke
+on:
+  push:
+    branches: [main, eval/retrieval-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run offline retrieval baseline
+        run: python evals/retrieval.py
+      - name: Prepare ephemeral settings
+        working-directory: docker
+        run: |
+          for example in env/.env.example.*; do cp "$example" "env/.env.${example##*.}"; done
+          cp .env.example .env
+          sed -i 's/^EMBEDDING_BACKEND=.*/EMBEDDING_BACKEND="OPENAI"/' env/.env.app
+      - name: Launch disposable stack
+        working-directory: docker
+        run: docker compose up --build -d fastapi prometheus
+      - name: Check authentication and Prometheus scrape
+        run: |
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 4 http://localhost:8000/openapi.json >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"test"}' http://localhost:8000/api/v1/nlp/index/search/1)" = 401
+          for i in {1..20}; do
+            if curl -fsSG http://localhost:9090/api/v1/query --data-urlencode 'query=http_requests_total{job="fastapi",status="401"}' | jq -e 'any(.data.result[]; (.value[1]|tonumber) >= 1)' ; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Stop stack
+        if: always()
+        working-directory: docker
+        run: docker compose down -v
