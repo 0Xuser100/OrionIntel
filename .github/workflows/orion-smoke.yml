@@ -35,8 +35,14 @@ jobs:
           network=$(docker inspect orionintel_fastapi --format '{{range $k, $_ := .NetworkSettings.Networks}}{{$k}}{{end}}')
           docker run -d --name orion-models --network "$network" ollama/ollama:0.12.6
           until docker exec orion-models ollama list; do sleep 2; done
-          docker exec orion-models ollama pull paraphrase-multilingual:latest
-          docker exec orion-models ollama pull qwen2.5:0.5b
+          for model in paraphrase-multilingual:latest qwen2.5:0.5b; do
+            for attempt in 1 2 3 4; do
+              if docker exec orion-models ollama pull "$model" >/tmp/orion-pull.log 2>&1; then break; fi
+              tail -c 250 /tmp/orion-pull.log
+              if [ "$attempt" = 4 ]; then exit 1; fi
+              sleep $((5 * attempt))
+            done
+          done
           sed -i -e "s/^VECTOR_DB_BACKEND=.*/VECTOR_DB_BACKEND=$VECTOR_BACKEND/" \
             -e 's|^OPENAI_API_URL=.*|OPENAI_API_URL=http://orion-models:11434/v1|' \
             -e 's/^EMBEDDING_MODEL_ID=.*/EMBEDDING_MODEL_ID=paraphrase-multilingual:latest/' \
