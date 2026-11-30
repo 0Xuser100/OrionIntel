@@ -58,6 +58,9 @@ jobs:
       - name: Exercise ingestion on the worker
         working-directory: docker
         run: docker compose exec -T fastapi python - < ../evals/check_ingestion.py
+      - name: Exercise real identity provider
+        if: matrix.backend == 'QDRANT'
+        run: bash evals/check_keycloak.sh
       - name: Test retrieval and grounded answer
         working-directory: docker
         run: |
