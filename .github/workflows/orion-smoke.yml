@@ -1,7 +1,8 @@
 name: Orion Docker smoke
 on:
+  pull_request:
   push:
-    branches: [main, eval/retrieval-baseline]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +23,9 @@ jobs:
       - name: Launch disposable stack
         working-directory: docker
         run: docker compose up --build -d fastapi prometheus
+      - name: Verify access policy
+        working-directory: docker
+        run: docker compose exec -T fastapi python - < ../evals/check_access.py
       - name: Check authentication and Prometheus scrape
         run: |
           curl -fsS --retry 30 --retry-all-errors --retry-delay 4 http://localhost:8000/openapi.json >/dev/null
