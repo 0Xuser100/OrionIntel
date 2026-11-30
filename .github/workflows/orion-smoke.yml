@@ -22,7 +22,7 @@ jobs:
           sed -i 's/^EMBEDDING_BACKEND=.*/EMBEDDING_BACKEND="OPENAI"/' env/.env.app
       - name: Launch disposable stack
         working-directory: docker
-        run: docker compose up --build -d fastapi prometheus
+        run: docker compose up --build -d fastapi prometheus celery_worker
       - name: Verify access policy
         working-directory: docker
         run: docker compose exec -T fastapi python - < ../evals/check_access.py
@@ -35,6 +35,9 @@ jobs:
             sleep 3
           done
           exit 1
+      - name: Exercise ingestion on the worker
+        working-directory: docker
+        run: docker compose exec -T fastapi python - < ../evals/check_ingestion.py
       - name: Stop stack
         if: always()
         working-directory: docker
