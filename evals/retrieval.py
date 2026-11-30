@@ -1,9 +1,10 @@
 """Run from repo root: python evals/retrieval.py [-h]. Standard library only."""
 import argparse
 import json
+import os
 import re
 from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parent
 WORDS = re.compile(r"\w+")
@@ -20,10 +21,18 @@ def lexical(query, passages, k):
     return [text for _, text in sorted(ranked, reverse=True)[:k]]
 
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def remote(endpoint, query, k):
     payload = json.dumps({"text": query, "limit": k}).encode()
     request = Request(endpoint, data=payload, headers={"Content-Type": "application/json"})
-    with urlopen(request, timeout=30) as response:
+    token = os.getenv("ORION_ACCESS_TOKEN")
+    if token:
+        request.add_header("Authorization", f"Bearer {token}")
+    with build_opener(NoRedirect()).open(request, timeout=30) as response:
         return [row["text"] for row in json.load(response)["results"][:k]]
 
 
