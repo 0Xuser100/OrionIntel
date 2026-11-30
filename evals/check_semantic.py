@@ -38,6 +38,15 @@ with TestClient(app) as client:
     dispatched = wait_for_task(client, job.json()["workflow_task_id"])
     wait_for_task(client, dispatched["workflow_id"])
 
+    # Re-index the same stored chunks, as after a retried deployment.
+    repeat = client.post("/api/v1/nlp/index/push/42", json={"do_reset": 0})
+    repeat.raise_for_status()
+    wait_for_task(client, repeat.json()["task_id"])
+    probe = client.post("/api/v1/nlp/index/search/42", json={"text": "support", "limit": 12})
+    probe.raise_for_status()
+    all_hits = [hit["text"].strip() for hit in probe.json()["results"]]
+    assert sorted(all_hits) == sorted(passages.values()), all_hits
+
     cases = json.loads((fixtures / "questions.json").read_text())
     rows = []
     for case in cases:
