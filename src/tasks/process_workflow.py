@@ -83,7 +83,13 @@ def process_and_push_workflow(
         push_after_process_task.s(),
     )
 
-    result = workflow.apply_async()
+    result = workflow.freeze()
+    # The status API also accepts the final task ID returned by this dispatcher.
+    # Register its project before publishing the chain.
+    celery_app.backend.client.setex(
+        f"orion:task-project:{result.id}", int(celery_app.conf.result_expires), str(project_id)
+    )
+    workflow.apply_async()
 
     return {
         "signal": "WORKFLOW_STARTED",
