@@ -16,23 +16,21 @@ REQUEST_LATENCY = Histogram(
 class PrometheusMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
 
-        start_time = time.time()
-
-        # Process the request
-        response = await call_next(request)
-
-        # Record metrics after request is processed
-        duration = time.time() - start_time
-        endpoint = request.url.path
-
-        REQUEST_LATENCY.labels(method=request.method, endpoint=endpoint).observe(
-            duration
-        )
-        REQUEST_COUNT.labels(
-            method=request.method, endpoint=endpoint, status=response.status_code
-        ).inc()
-
-        return response
+        start_time = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            route = request.scope.get("route")
+            endpoint = getattr(route, "path", "unmatched")
+            REQUEST_LATENCY.labels(method=request.method, endpoint=endpoint).observe(
+                time.perf_counter() - start_time
+            )
+            REQUEST_COUNT.labels(
+                method=request.method, endpoint=endpoint, status=status_code
+            ).inc()
 
 
 def setup_metrics(app: FastAPI):
