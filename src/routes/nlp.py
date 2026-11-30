@@ -1,8 +1,9 @@
 from celery.result import AsyncResult
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
 
 from celery_app import celery_app
+from helpers.access import project_access, record_task, task_access
 from controllers import NLPController
 from models import ResponseSignal
 from models.ProjectModel import ProjectModel
@@ -15,7 +16,7 @@ nlp_router = APIRouter(
 )
 
 
-@nlp_router.post("/index/push/{project_id}")
+@nlp_router.post("/index/push/{project_id}", dependencies=[Depends(project_access("orion.write"))])
 async def index_project(request: Request, project_id: int, push_request: PushRequest):
     """Enqueue vector indexing instead of running it inline.
 
@@ -27,6 +28,7 @@ async def index_project(request: Request, project_id: int, push_request: PushReq
         project_id=project_id,
         do_reset=push_request.do_reset,
     )
+    await record_task(task.id, project_id)
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -37,7 +39,7 @@ async def index_project(request: Request, project_id: int, push_request: PushReq
     )
 
 
-@nlp_router.get("/index/push/status/{task_id}")
+@nlp_router.get("/index/push/status/{task_id}", dependencies=[Depends(task_access)])
 async def index_push_status(task_id: str):
     """Read an indexing task's state out of the Redis result backend."""
     result = AsyncResult(task_id, app=celery_app)
@@ -55,7 +57,7 @@ async def index_push_status(task_id: str):
     return JSONResponse(content=payload)
 
 
-@nlp_router.get("/index/info/{project_id}")
+@nlp_router.get("/index/info/{project_id}", dependencies=[Depends(project_access("orion.read"))])
 async def get_project_index_info(request: Request, project_id: int):
 
     project_model = await ProjectModel.create_instance(db_client=request.app.db_client)
@@ -81,7 +83,7 @@ async def get_project_index_info(request: Request, project_id: int):
     )
 
 
-@nlp_router.post("/index/search/{project_id}")
+@nlp_router.post("/index/search/{project_id}", dependencies=[Depends(project_access("orion.read"))])
 async def search_index(
     request: Request, project_id: int, search_request: SearchRequest
 ):
@@ -115,7 +117,7 @@ async def search_index(
     )
 
 
-@nlp_router.post("/index/answer/{project_id}")
+@nlp_router.post("/index/answer/{project_id}", dependencies=[Depends(project_access("orion.read"))])
 async def answer_rag(request: Request, project_id: int, search_request: SearchRequest):
 
     project_model = await ProjectModel.create_instance(db_client=request.app.db_client)
