@@ -18,6 +18,8 @@ with TestClient(app) as client:
         response.raise_for_status()
         result = response.json()
         if result["state"] == "SUCCESS":
+            assert result["result"]["processed_files"] == 1, result
+            assert result["result"]["inserted_chunks"] >= 1, result
             break
         if result["state"] == "FAILURE":
             raise AssertionError(result)
