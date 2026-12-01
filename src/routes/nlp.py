@@ -7,7 +7,8 @@ from helpers.access import project_access, record_task, task_access
 from controllers import NLPController
 from models import ResponseSignal
 from models.ProjectModel import ProjectModel
-from routes.schemes.nlp import PushRequest, SearchRequest
+from routes.schemes.nlp import PushRequest, RetrievalRequest, SearchRequest
+from models.ChunkModel import ChunkModel
 from tasks.data_indexing import index_data_content
 
 nlp_router = APIRouter(
@@ -85,7 +86,7 @@ async def get_project_index_info(request: Request, project_id: int):
 
 @nlp_router.post("/index/search/{project_id}", dependencies=[Depends(project_access("orion.read"))])
 async def search_index(
-    request: Request, project_id: int, search_request: SearchRequest
+    request: Request, project_id: int, search_request: RetrievalRequest
 ):
 
     project_model = await ProjectModel.create_instance(db_client=request.app.db_client)
@@ -99,9 +100,24 @@ async def search_index(
         template_parser=request.app.template_parser,
     )
 
-    results = await nlp_controller.search_vector_db_collection(
-        project=project, text=search_request.text, limit=search_request.limit
+    limit = search_request.limit if search_request.limit is not None else 5
+    if limit < 1 or limit > 100:
+        return JSONResponse(status_code=422, content={"detail": "limit must be between 1 and 100"})
+    hybrid = search_request.mode == "hybrid"
+    depth = min(100, max(10, 2 * limit)) if hybrid else limit
+    dense = await nlp_controller.search_vector_db_collection(
+        project=project, text=search_request.text, limit=depth
     )
+    results = [item.dict() for item in (dense or [])]
+    if hybrid:
+        chunks = await ChunkModel.create_instance(db_client=request.app.db_client)
+        lexical = await chunks.lexical_matches(project.project_id, search_request.text, depth)
+        scores = {}
+        for ranking in ([item["text"] for item in results], [row.chunk_text for row in lexical]):
+            for rank, passage in enumerate(dict.fromkeys(ranking), start=1):
+                scores[passage] = scores.get(passage, 0.0) + 1.0 / (60 + rank)
+        results = [{"text": passage, "score": scores[passage]}
+                   for passage in sorted(scores, key=scores.get, reverse=True)[:limit]]
 
     if not results:
         return JSONResponse(
@@ -112,7 +128,7 @@ async def search_index(
     return JSONResponse(
         content={
             "signal": ResponseSignal.VECTORDB_SEARCH_SUCCESS.value,
-            "results": [result.dict() for result in results],
+            "results": results,
         }
     )
 
