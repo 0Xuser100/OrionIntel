@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
 
@@ -10,3 +10,7 @@ class PushRequest(BaseModel):
 class SearchRequest(BaseModel):
     text: str
     limit: Optional[int] = 5
+
+
+class RetrievalRequest(SearchRequest):
+    mode: Literal["dense", "hybrid"] = "dense"
