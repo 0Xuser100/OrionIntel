@@ -76,3 +76,23 @@ class ChunkModel(BaseDataModel):
             total_count = records_count.scalar()
 
         return total_count
+
+    async def lexical_matches(self, project_id: int, query: str, limit: int):
+        # The simple dictionary retains version numbers and multilingual terms.
+        # plainto_tsquery requires every term. Use individually bound terms so
+        # partial matches (including exact version identifiers) contribute.
+        tokens = list(dict.fromkeys(query.casefold().split()))[:32]
+        if not tokens:
+            return []
+        from sqlalchemy import literal_column, or_
+
+        dictionary = literal_column("'simple'::regconfig")
+        document = func.to_tsvector(dictionary, DataChunk.chunk_text)
+        terms = [func.plainto_tsquery(dictionary, token) for token in tokens]
+        score = sum(func.ts_rank_cd(document, term) for term in terms)
+        statement = (select(DataChunk.chunk_text, score.label("score"))
+                     .where(DataChunk.chunk_project_id == project_id,
+                            or_(*(document.op("@@")(term) for term in terms)))
+                     .order_by(score.desc(), DataChunk.chunk_id).limit(limit))
+        async with self.db_client() as session:
+            return (await session.execute(statement)).all()
