@@ -1,0 +1,88 @@
+name: Orion Docker smoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [QDRANT, PGVECTOR]
+    env:
+      VECTOR_BACKEND: ${{ matrix.backend }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run offline retrieval baseline
+        run: python evals/retrieval.py
+      - name: Prepare ephemeral settings
+        working-directory: docker
+        run: |
+          for example in env/.env.example.*; do cp "$example" "env/.env.${example##*.}"; done
+          cp .env.example .env
+          sed -i 's/^EMBEDDING_BACKEND=.*/EMBEDDING_BACKEND="OPENAI"/' env/.env.app
+      - name: Launch disposable stack
+        working-directory: docker
+        run: docker compose up --build -d fastapi prometheus celery_worker
+      - name: Start CPU embedding and generation models
+        working-directory: docker
+        run: |
+          network=$(docker inspect orionintel_fastapi --format '{{range $k, $_ := .NetworkSettings.Networks}}{{$k}}{{end}}')
+          docker run -d --name orion-models --network "$network" ollama/ollama:0.12.6
+          until docker exec orion-models ollama list; do sleep 2; done
+          for model in paraphrase-multilingual:latest qwen2.5:0.5b; do
+            for attempt in 1 2 3 4; do
+              if docker exec orion-models ollama pull "$model" >/tmp/orion-pull.log 2>&1; then break; fi
+              tail -c 250 /tmp/orion-pull.log
+              if [ "$attempt" = 4 ]; then exit 1; fi
+              sleep $((5 * attempt))
+            done
+          done
+          sed -i -e "s/^VECTOR_DB_BACKEND=.*/VECTOR_DB_BACKEND=$VECTOR_BACKEND/" \
+            -e 's|^OPENAI_API_URL=.*|OPENAI_API_URL=http://orion-models:11434/v1|' \
+            -e 's/^EMBEDDING_MODEL_ID=.*/EMBEDDING_MODEL_ID=paraphrase-multilingual:latest/' \
+            -e 's/^EMBEDDING_MODEL_SIZE=.*/EMBEDDING_MODEL_SIZE=768/' \
+            -e 's/^GENERATION_MODEL_ID=.*/GENERATION_MODEL_ID=qwen2.5:0.5b/' env/.env.app
+          docker compose up -d fastapi celery_worker
+      - name: Verify access policy
+        working-directory: docker
+        run: docker compose exec -T fastapi python - < ../evals/check_access.py
+      - name: Check authentication and Prometheus scrape
+        run: |
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 4 http://localhost:8000/openapi.json >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"test"}' http://localhost:8000/api/v1/nlp/index/search/1)" = 401
+          for i in {1..20}; do
+            if curl -fsSG http://localhost:9090/api/v1/query --data-urlencode 'query=http_requests_total{job="fastapi",status="401"}' | jq -e 'any(.data.result[]; (.value[1]|tonumber) >= 1)' ; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Exercise ingestion on the worker
+        working-directory: docker
+        run: docker compose exec -T fastapi python - < ../evals/check_ingestion.py
+      - name: Exercise real identity provider
+        if: matrix.backend == 'QDRANT'
+        run: bash evals/check_keycloak.sh
+      - name: Test retrieval and grounded answer
+        working-directory: docker
+        run: |
+          docker cp ../evals orionintel_fastapi:/tmp/evals
+          docker compose exec -T fastapi python - < ../evals/check_semantic.py
+      - name: Export evaluation report
+        if: always()
+        run: docker cp orionintel_fastapi:/tmp/semantic-report.json semantic-report.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrieval-${{ matrix.backend }}
+          path: semantic-report.json
+      - name: Stop stack
+        if: always()
+        working-directory: docker
+        run: |
+          docker rm -f orion-models || true
+          docker compose down -v

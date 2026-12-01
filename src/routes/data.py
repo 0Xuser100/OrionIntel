@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 
 from celery_app import celery_app
+from helpers.access import project_access, record_task, task_access
 from controllers import DataController
 from helpers.config import Settings, get_settings
 from models import AssetTypeEnum, ResponseSignal
@@ -24,7 +25,7 @@ data_router = APIRouter(
 )
 
 
-@data_router.post("/upload/{project_id}")
+@data_router.post("/upload/{project_id}", dependencies=[Depends(project_access("orion.write"))])
 async def upload_data(
     request: Request,
     project_id: int,
@@ -76,7 +77,7 @@ async def upload_data(
     )
 
 
-@data_router.post("/process/{project_id}")
+@data_router.post("/process/{project_id}", dependencies=[Depends(project_access("orion.write"))])
 async def process_data(
     request: Request, project_id: int, process_request: ProcessRequest
 ):
@@ -93,6 +94,7 @@ async def process_data(
         overlap_size=process_request.overlap_size,
         do_reset=process_request.do_reset,
     )
+    await record_task(task.id, project_id)
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -103,7 +105,7 @@ async def process_data(
     )
 
 
-@data_router.post("/process-and-push/{project_id}")
+@data_router.post("/process-and-push/{project_id}", dependencies=[Depends(project_access("orion.write"))])
 async def process_and_push(
     request: Request, project_id: int, process_request: ProcessRequest
 ):
@@ -121,6 +123,7 @@ async def process_and_push(
         overlap_size=process_request.overlap_size,
         do_reset=process_request.do_reset,
     )
+    await record_task(workflow_task.id, project_id)
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -131,7 +134,7 @@ async def process_and_push(
     )
 
 
-@data_router.get("/process/status/{task_id}")
+@data_router.get("/process/status/{task_id}", dependencies=[Depends(task_access)])
 async def process_status(task_id: str):
     """Read a task's state back out of the Redis result backend."""
     result = AsyncResult(task_id, app=celery_app)

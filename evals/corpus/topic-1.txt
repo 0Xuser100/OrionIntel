@@ -1,0 +1,1 @@
+A client polls Redis-backed task status with the task_id after submitting an ingestion request.

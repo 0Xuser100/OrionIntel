@@ -243,48 +243,12 @@ class PGVectorProvider(VectorDBInterface):
         record_id: str = None,
     ):
 
-        is_collection_existed = await self.is_collection_existed(
-            collection_name=collection_name
-        )
-        if not is_collection_existed:
-            self.logger.error(
-                f"Can not insert new record to non-existed collection: {collection_name}"
-            )
-            return False
-
         if not record_id:
-            self.logger.error(
-                f"Can not insert new record without chunk_id: {collection_name}"
-            )
+            self.logger.error(f"Missing chunk_id for collection: {collection_name}")
             return False
-
-        async with self.db_client() as session:
-            async with session.begin():
-                insert_sql = sql_text(
-                    f"INSERT INTO {collection_name} "
-                    f"({PgVectorTableSchemeEnums.TEXT.value}, {PgVectorTableSchemeEnums.VECTOR.value}, {PgVectorTableSchemeEnums.METADATA.value}, {PgVectorTableSchemeEnums.CHUNK_ID.value}) "
-                    "VALUES (:text, :vector, :metadata, :chunk_id)"
-                )
-
-                metadata_json = (
-                    json.dumps(metadata, ensure_ascii=False)
-                    if metadata is not None
-                    else "{}"
-                )
-                await session.execute(
-                    insert_sql,
-                    {
-                        "text": text,
-                        "vector": "[" + ",".join([str(v) for v in vector]) + "]",
-                        "metadata": metadata_json,
-                        "chunk_id": record_id,
-                    },
-                )
-                await session.commit()
-
-                await self.create_vector_index(collection_name=collection_name)
-
-        return True
+        return await self.insert_many(
+            collection_name, [text], [vector], [metadata], [record_id]
+        )
 
     async def insert_many(
         self,
@@ -305,7 +269,9 @@ class PGVectorProvider(VectorDBInterface):
             )
             return False
 
-        if len(vectors) != len(record_ids):
+        if (not record_ids or len(texts) != len(vectors) or len(texts) != len(record_ids)
+                or len(set(record_ids)) != len(record_ids) or batch_size < 1
+                or (metadata and len(metadata) != len(texts))):
             self.logger.error(f"Invalid data items for collection: {collection_name}")
             return False
 
@@ -314,6 +280,18 @@ class PGVectorProvider(VectorDBInterface):
 
         async with self.db_client() as session:
             async with session.begin():
+                # Existing installations have no unique constraint on chunk_id.
+                # Serialize writers and replace this batch in one transaction so a
+                # replay cannot leave duplicate hits or lose the previous vectors.
+                await session.execute(
+                    sql_text("SELECT pg_advisory_xact_lock(hashtext(:name))"),
+                    {"name": collection_name},
+                )
+                await session.execute(
+                    sql_text(f"DELETE FROM {collection_name} WHERE "
+                             f"{PgVectorTableSchemeEnums.CHUNK_ID.value} = ANY(CAST(:ids AS integer[]))"),
+                    {"ids": [int(record_id) for record_id in record_ids]},
+                )
                 for i in range(0, len(texts), batch_size):
                     batch_texts = texts[i : i + batch_size]
                     batch_vectors = vectors[i : i + batch_size]

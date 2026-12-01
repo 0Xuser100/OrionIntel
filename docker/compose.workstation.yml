@@ -1,0 +1,16 @@
+# Local workstation ports. Requires Docker Compose 2.24.4 or later.
+services:
+  fastapi:
+    ports: !override ["127.0.0.1:18080:8000"]
+  pgvector:
+    ports: !reset []
+  qdrant:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  prometheus:
+    ports: !override ["127.0.0.1:19090:9090"]
+  grafana:
+    ports: !override ["127.0.0.1:13000:3000"]

@@ -11,7 +11,7 @@ set -e
 if [ "${RUN_MIGRATIONS:-1}" = "1" ]; then
   echo "==> Running database migrations (alembic upgrade head)..."
   cd /app/models/db_schemes/minirag/
-  alembic upgrade head
+  python migrate.py
   cd /app
 else
   echo "==> RUN_MIGRATIONS=0 — skipping migrations (another service owns them)."

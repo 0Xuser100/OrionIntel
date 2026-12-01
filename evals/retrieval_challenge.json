@@ -1,0 +1,121 @@
+{
+  "note": "Synthetic release notes used only for the evaluation.",
+  "documents": [
+    {
+      "id": "v1-time",
+      "text": "Release 1.4 worker timeout is 45 seconds."
+    },
+    {
+      "id": "v2-time",
+      "text": "Release 2.1 worker timeout is 90 seconds."
+    },
+    {
+      "id": "v1-retain",
+      "text": "Release 1.4 keeps audit records for 14 days."
+    },
+    {
+      "id": "v2-retain",
+      "text": "Release 2.1 keeps audit records for 60 days."
+    },
+    {
+      "id": "v1-code",
+      "text": "In release 1.4, error ORN-419 means that the upload lease expired."
+    },
+    {
+      "id": "v2-code",
+      "text": "In release 2.1, error ORN-419 indicates a stale indexing checkpoint."
+    }
+  ],
+  "cases": [
+    {
+      "query": "What is the worker timeout in release 1.4?",
+      "source": "v1-time",
+      "language": "en"
+    },
+    {
+      "query": "مهلة العامل في الإصدار 1.4 كام ثانية؟",
+      "source": "v1-time",
+      "language": "ar"
+    },
+    {
+      "query": "What is the worker timeout in release 2.1?",
+      "source": "v2-time",
+      "language": "en"
+    },
+    {
+      "query": "مهلة العامل في الإصدار 2.1 كام ثانية؟",
+      "source": "v2-time",
+      "language": "ar"
+    },
+    {
+      "query": "For how long are audit records kept in version 1.4?",
+      "source": "v1-retain",
+      "language": "en"
+    },
+    {
+      "query": "سجلات التدقيق بتفضل موجودة كام يوم في 1.4؟",
+      "source": "v1-retain",
+      "language": "ar"
+    },
+    {
+      "query": "For how long are audit records kept in version 2.1?",
+      "source": "v2-retain",
+      "language": "en"
+    },
+    {
+      "query": "سجلات التدقيق بتفضل موجودة كام يوم في 2.1؟",
+      "source": "v2-retain",
+      "language": "ar"
+    },
+    {
+      "query": "What triggers ORN-419 in release 1.4?",
+      "source": "v1-code",
+      "language": "en"
+    },
+    {
+      "query": "سبب ظهور ORN-419 في نسخة 1.4 إيه؟",
+      "source": "v1-code",
+      "language": "ar"
+    },
+    {
+      "query": "What triggers ORN-419 in release 2.1?",
+      "source": "v2-code",
+      "language": "en"
+    },
+    {
+      "query": "سبب ظهور ORN-419 في نسخة 2.1 إيه؟",
+      "source": "v2-code",
+      "language": "ar"
+    },
+    {
+      "query": "What is the annual enterprise subscription price?",
+      "source": null,
+      "language": "en"
+    },
+    {
+      "query": "هل النظام بيدعم الدفع بفودافون كاش؟",
+      "source": null,
+      "language": "ar"
+    },
+    {
+      "query": "Who is the security officer on call today?",
+      "source": null,
+      "language": "en"
+    },
+    {
+      "query": "أقدر أرجع فلوسي خلال كام يوم؟",
+      "source": null,
+      "language": "ar"
+    },
+    {
+      "query": "What does error ORN-998 mean?",
+      "source": null,
+      "language": "en"
+    },
+    {
+      "query": "إيه مهلة العامل في إصدار 7.9؟",
+      "source": null,
+      "language": "ar"
+    }
+  ]
+}
